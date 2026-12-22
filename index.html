@@ -134,6 +134,9 @@ body.copen #cshade,body.copen #csheet{display:block}
 .qbtn b{font-size:18px}
 .qbtn small{font-size:12px;font-weight:500;min-height:0}
 .qbtn.done{background:none;border-color:var(--line);color:var(--mut)}
+#remind{margin-top:16px;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px;border-radius:14px;background:var(--tealbg);border:1.5px solid var(--teal);color:var(--ink);font-weight:500}
+#remind[hidden]{display:none}
+#remind-add{flex:none;min-height:44px;padding:0 14px;border-radius:10px;border:0;background:var(--teal);color:#fff;font-weight:600}
 </style>
 </head>
 <body>
@@ -154,6 +157,8 @@ body.copen #cshade,body.copen #csheet{display:block}
       <span><i class="dot" style="background:var(--teal)"></i>Online <b id="s-online">₹0</b></span>
     </div>
   </section>
+
+  <div id="remind" role="status" hidden><span id="remind-msg"></span><button type="button" id="remind-add">Add ₹20</button></div>
 
   <section class="quick" aria-label="Quick add">
     <div class="leg top">Quick add for today</div>
@@ -274,7 +279,7 @@ let lastDeleted=null,toastTimer=null;
 
 /* ---------- render ---------- */
 function render(){
-  try{paintQuick()}catch(e){}
+  try{paintQuick();paintRemind()}catch(e){}
   const now=new Date(),today=ymd(now);
   $('today-label').textContent=now.toLocaleDateString('en-IN',{weekday:'short',day:'numeric',month:'short'});
   const all=[...items.values()];
@@ -404,6 +409,22 @@ document.querySelector('.qrow').addEventListener('click',async ev=>{
   try{await store?.put(e)}catch(err){status('Could not save. Try again.')}
 });
 let lastAdded=null;
+
+/* ---------- auto reminder (shows inside the app only) ---------- */
+function dueAuto(){
+  const n=new Date(),mins=n.getHours()*60+n.getMinutes(),t=ymd(n);
+  const has=q=>[...items.values()].some(e=>e.date===t&&e.what===q);
+  if(mins>=20*60&&!has('Auto (evening)'))return 'Auto (evening)';
+  if(mins>=9*60+30&&!has('Auto (morning)'))return 'Auto (morning)';
+  return null;
+}
+function paintRemind(){
+  const q=dueAuto();$('remind').hidden=!q;
+  if(q){$('remind-msg').textContent=q==='Auto (morning)'?'Add your Auto morning fare?':'Add your Auto evening fare?';$('remind-add').dataset.q=q}
+}
+$('remind-add').addEventListener('click',()=>{const q=$('remind-add').dataset.q;const b=document.querySelector('.qbtn[data-q="'+q+'"]');if(b)b.click()});
+setInterval(()=>{try{paintRemind()}catch(e){}},60000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){try{render()}catch(e){}}});
 
 /* ---------- calendar ---------- */
 let cal={y:0,m:0,day:null};
