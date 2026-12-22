@@ -138,6 +138,12 @@ body.copen #cshade,body.copen #csheet{display:block}
 #remind[hidden]{display:none}
 #remind-add{flex:none;min-height:44px;padding:0 14px;border-radius:10px;border:0;background:var(--teal);color:#fff;font-weight:600}
 .cauto{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;margin-top:12px}
+button.day{width:100%;border:0;border-bottom:1px solid var(--line);background:none;text-align:left;font:inherit;font-size:14px;color:var(--mut);min-height:44px;align-items:center;margin:10px 0 4px;padding:0 2px}
+.day .dr{display:inline-flex;align-items:center;gap:8px}
+.chev{width:20px;height:20px;flex:none;color:var(--tealt);transition:transform .15s}
+.day[aria-expanded=false] .chev{transform:rotate(-90deg)}
+ul[hidden]{display:none}
+@media (prefers-reduced-motion:reduce){.chev{transition:none}}
 </style>
 </head>
 <body>
@@ -288,6 +294,8 @@ let store=null;           // {put(e), del(id)}
 let viewMonth=(()=>{const d=new Date();return {y:d.getFullYear(),m:d.getMonth()}})();
 let form={open:false,id:null,type:'out',what:'',amt:'',pay:'Cash',cat:'Food',other:'',from:'',date:ymd(new Date())};
 let lastDeleted=null,toastTimer=null;
+let dayOpen={};try{dayOpen=JSON.parse(localStorage.getItem('my-money-days')||'{}')||{}}catch(e){}
+const isOpen=(d,today)=>d in dayOpen?dayOpen[d]:d===today;
 
 /* ---------- render ---------- */
 function render(){
@@ -325,7 +333,8 @@ function render(){
     const lab=g.date===today?'Today':g.date===ymd(new Date(now.getFullYear(),now.getMonth(),now.getDate()-1))?'Yesterday':d.toLocaleDateString('en-IN',{weekday:'short',day:'numeric',month:'short'});
     const gi=sum(g.list.filter(isIn)),go=sum(g.list.filter(e=>!isIn(e)));
     const parts=[gi?'+'+money(gi)+' in':'',go?money(go)+' spent':''].filter(Boolean).join(' · ');
-    return '<div class="day"><span>'+lab+'</span><span>'+esc(parts)+'</span></div><ul>'+g.list.map(e=>
+    const open=isOpen(g.date,today);
+    return '<button type="button" class="day" data-day="'+g.date+'" aria-expanded="'+open+'"><span>'+lab+'</span><span class="dr">'+esc(parts)+'<svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></span></button><ul'+(open?'':' hidden')+'>'+g.list.map(e=>
       '<li><button type="button" data-id="'+esc(e.id)+'"><span class="ic">'+icon(e.cat)+'</span><span class="it"><b>'+esc(e.what)+'</b><small>'+esc(catLabel(e))+' · '+(isIn(e)?(e.from?'From '+esc(e.from)+' · ':'Received by '):'')+esc(e.pay)+'</small></span><span class="amt'+(isIn(e)?' in':'')+'">'+(isIn(e)?'+':'')+esc(money(e.amount))+'</span></button></li>').join('')+'</ul>';
   }).join('');
 }
@@ -370,7 +379,9 @@ $('f-from').addEventListener('input',e=>{form.from=e.target.value});
 $('f-date').addEventListener('input',e=>{form.date=e.target.value;snap()});
 $('f-pay').addEventListener('click',e=>{const b=e.target.closest('.opt');if(b){form.pay=b.dataset.v;paintForm();snap()}});
 $('f-cat').addEventListener('click',e=>{const b=e.target.closest('.opt');if(b){form.cat=b.dataset.v;paintForm();snap()}});
-$('list').addEventListener('click',e=>{const b=e.target.closest('button[data-id]');if(b){const it=items.get(b.dataset.id);if(it)openForm(it)}});
+$('list').addEventListener('click',e=>{
+  const h=e.target.closest('.day[data-day]');
+  if(h){const d=h.dataset.day,o=h.getAttribute('aria-expanded')!=='true';dayOpen[d]=o;try{localStorage.setItem('my-money-days',JSON.stringify(dayOpen))}catch(x){}h.setAttribute('aria-expanded',o);h.nextElementSibling.hidden=!o;return}const b=e.target.closest('button[data-id]');if(b){const it=items.get(b.dataset.id);if(it)openForm(it)}});
 $('prev').addEventListener('click',()=>{viewMonth.m--;if(viewMonth.m<0){viewMonth.m=11;viewMonth.y--}render()});
 $('next').addEventListener('click',()=>{viewMonth.m++;if(viewMonth.m>11){viewMonth.m=0;viewMonth.y++}render()});
 
