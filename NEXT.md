@@ -2,7 +2,7 @@
 
 Wait for the go-ahead before building these.
 
-1. **Calendar view**
+1. **Calendar view** (done: tap the month name)
    - A month calendar inside the app.
    - Tap a date to see that day's transactions in separate lists:
      - Money in
