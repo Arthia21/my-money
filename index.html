@@ -128,6 +128,12 @@ body.copen #cshade,body.copen #csheet{display:block}
 .cbox li button{padding:8px 2px}
 .cnet{display:flex;justify-content:space-between;margin-top:10px;padding:10px 12px;background:var(--card);border-radius:12px;font-weight:600}
 #c-close{flex:1;border:1px solid var(--line);background:none}
+.quick{margin-top:22px}
+.qrow{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.qbtn{min-height:64px;border-radius:14px;border:1.5px solid var(--teal);background:var(--tealbg);color:var(--tealt);font-weight:600;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:8px}
+.qbtn b{font-size:18px}
+.qbtn small{font-size:12px;font-weight:500;min-height:0}
+.qbtn.done{background:none;border-color:var(--line);color:var(--mut)}
 </style>
 </head>
 <body>
@@ -146,6 +152,14 @@ body.copen #cshade,body.copen #csheet{display:block}
     <div class="leg">
       <span><i class="dot" style="background:var(--cash)"></i>Cash <b id="s-cash">₹0</b></span>
       <span><i class="dot" style="background:var(--teal)"></i>Online <b id="s-online">₹0</b></span>
+    </div>
+  </section>
+
+  <section class="quick" aria-label="Quick add">
+    <div class="leg top">Quick add for today</div>
+    <div class="qrow">
+      <button type="button" class="qbtn" data-q="Auto (morning)">Auto morning <b>₹20</b><small></small></button>
+      <button type="button" class="qbtn" data-q="Auto (evening)">Auto evening <b>₹20</b><small></small></button>
     </div>
   </section>
 
@@ -260,6 +274,7 @@ let lastDeleted=null,toastTimer=null;
 
 /* ---------- render ---------- */
 function render(){
+  try{paintQuick()}catch(e){}
   const now=new Date(),today=ymd(now);
   $('today-label').textContent=now.toLocaleDateString('en-IN',{weekday:'short',day:'numeric',month:'short'});
   const all=[...items.values()];
@@ -355,11 +370,13 @@ $('sheet').addEventListener('submit',async ev=>{
 });
 $('del').addEventListener('click',async()=>{
   const e=items.get(form.id);if(!e)return;
-  items.delete(e.id);lastDeleted=e;closeForm();render();
+  items.delete(e.id);lastDeleted=e;lastAdded=null;closeForm();render();
   showToast('Deleted “'+e.what+'”');
   try{await store?.del(e.id)}catch(err){status('Could not delete. Check your connection.')}
 });
 $('undo').addEventListener('click',async()=>{
+  if(lastAdded&&!lastDeleted){const e=lastAdded;lastAdded=null;hideToast();items.delete(e.id);render();try{await store?.del(e.id)}catch(err){}return}
+  if(lastAdded){const a=lastAdded;lastAdded=null;hideToast();items.delete(a.id);render();try{await store?.del(a.id)}catch(err){}return}
   if(!lastDeleted)return;const e=lastDeleted;lastDeleted=null;hideToast();
   items.set(e.id,e);render();
   try{await store?.put(e)}catch(err){status('Could not restore. Check your connection.')}
@@ -369,6 +386,24 @@ function hideToast(){$('toast').style.display='none'}
 function status(m){$('status').textContent=m}
 
 function snap(){}
+
+/* ---------- quick add: auto fare ---------- */
+function paintQuick(){
+  const t=ymd(new Date());
+  for(const b of document.querySelectorAll('.qbtn')){
+    const n=[...items.values()].filter(e=>e.date===t&&e.what===b.dataset.q).length;
+    b.classList.toggle('done',n>0);
+    b.querySelector('small').textContent=n?('Added today'+(n>1?' ×'+n:'')):'';
+  }
+}
+document.querySelector('.qrow').addEventListener('click',async ev=>{
+  const b=ev.target.closest('.qbtn');if(!b)return;
+  const e={id:newId(),type:'out',what:b.dataset.q,amount:20,pay:'Cash',cat:'Travel',date:ymd(new Date()),at:Date.now()};
+  items.set(e.id,e);const n=new Date();viewMonth={y:n.getFullYear(),m:n.getMonth()};render();
+  lastAdded=e;lastDeleted=null;showToast('Added '+e.what+' ₹20');
+  try{await store?.put(e)}catch(err){status('Could not save. Try again.')}
+});
+let lastAdded=null;
 
 /* ---------- calendar ---------- */
 let cal={y:0,m:0,day:null};
