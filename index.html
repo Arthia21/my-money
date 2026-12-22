@@ -89,28 +89,23 @@ input[type=text],input[type=date],.amtwrap{width:100%;height:50px;border:1px sol
 #del{border:1px solid var(--danger);color:var(--danger);background:none}
 #toast{position:fixed;left:50%;bottom:104px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 12px 10px 16px;border-radius:12px;display:none;align-items:center;gap:12px;z-index:7;max-width:calc(100% - 32px)}
 #toast button{border:0;background:none;color:var(--bg);font-weight:700;text-decoration:underline;min-height:36px}
-#lock{position:fixed;inset:0;z-index:20;background:var(--teal);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;text-align:center}
-#lock[hidden]{display:none}
-#lock h2{font:400 32px/1.1 "Libre Caslon Text",Georgia,serif;margin:0 0 8px}
-#lock p{margin:0 0 20px;color:#e0f2fe}
-#pin{width:200px;height:56px;border-radius:14px;border:0;text-align:center;font-size:28px;letter-spacing:.5em;color:#14161a;background:#fff}
-#pin-go{margin-top:14px;width:200px;height:50px;border-radius:14px;border:2px solid #fff;background:none;color:#fff;font-weight:600}
-#pin-err{min-height:1.4em;margin-top:10px;color:#fff;font-weight:600}
+.balrow{display:flex;justify-content:space-between;align-items:center;gap:8px}
+#set-bal{min-height:36px;padding:0 12px;border-radius:10px;border:1.5px solid #fff;background:none;color:#fff;font-weight:600;font-size:14px}
+#bshade{position:fixed;inset:0;background:rgb(0 0 0/.4);display:none;z-index:8}
+#bsheet{position:fixed;left:0;right:0;bottom:0;margin:0 auto;max-width:640px;background:var(--bg);border-radius:20px 20px 0 0;padding:20px max(16px,env(safe-area-inset-right)) max(20px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));z-index:9;display:none}
+body.bopen #bshade,body.bopen #bsheet{display:block}
+#bsheet h3{font:400 24px/1.1 "Libre Caslon Text",Georgia,serif;margin:0 0 8px}
+.hint{color:var(--mut);font-size:14px;margin:0 0 6px}
+#b-save{flex:1;border:0;background:var(--teal);color:#fff}
+#b-cancel{border:1px solid var(--line);background:none}
 </style>
 </head>
 <body>
-<form id="lock" novalidate>
-  <h2>My money</h2>
-  <p id="lock-msg">Enter your PIN</p>
-  <input id="pin" type="password" inputmode="numeric" maxlength="6" autocomplete="off" aria-label="PIN">
-  <button id="pin-go" type="submit">Open</button>
-  <div id="pin-err" role="alert"></div>
-</form>
 <main>
   <header><h1>My money</h1><span id="today-label"></span></header>
 
   <section class="totals" aria-label="Totals">
-    <div class="tot main wide"><span id="t-bal-label">Left this month</span><b id="t-bal">₹0</b><small id="t-today">Spent today ₹0</small></div>
+    <div class="tot main wide"><div class="balrow"><span>Balance</span><button type="button" id="set-bal">Set balance</button></div><b id="t-bal">₹0</b><small id="t-today">Spent today ₹0</small><small id="t-left">Left this month ₹0</small></div>
     <div class="tot"><span>Money in</span><b id="t-in" class="inc">₹0</b></div>
     <div class="tot"><span>Spent</span><b id="t-month">₹0</b></div>
   </section>
@@ -172,6 +167,19 @@ input[type=text],input[type=date],.amtwrap{width:100%;height:50px;border:1px sol
   </div>
 </form>
 
+<div id="bshade"></div>
+<form id="bsheet" role="dialog" aria-modal="true" aria-labelledby="b-title" novalidate>
+  <h3 id="b-title">Set balance</h3>
+  <p class="hint">How much money do you have right now, cash and bank together? The app will count from this amount.</p>
+  <label for="b-amt">Balance now</label>
+  <div class="amtwrap"><span>₹</span><input id="b-amt" inputmode="decimal" type="text" placeholder="0" autocomplete="off"></div>
+  <div class="err" id="e-bamt"></div>
+  <div class="acts">
+    <button type="button" id="b-cancel">Cancel</button>
+    <button type="submit" id="b-save">Save</button>
+  </div>
+</form>
+
 <div id="toast" role="status"><span id="toast-msg"></span><button id="undo" type="button">Undo</button></div>
 
 <script>
@@ -219,12 +227,13 @@ function render(){
   $('t-today').textContent='Spent today '+money(sum(all.filter(e=>e.date===today&&!isIn(e))));
   const isNow=viewMonth.y===now.getFullYear()&&viewMonth.m===now.getMonth();
   const mName=new Date(viewMonth.y,viewMonth.m,1).toLocaleDateString('en-IN',{month:'long',year:'numeric'});
-  $('t-bal-label').textContent=isNow?'Left this month':'Left in '+mName.split(' ')[0];
   $('t-today').hidden=!isNow;
   $('month-name').textContent=mName;
   $('next').disabled=isNow;
   const tot=sum(outs),inc=sum(ins),cash=sum(outs.filter(e=>e.pay==='Cash')),onl=tot-cash;
-  const bal=inc-tot;
+  const left=inc-tot;
+  $('t-left').textContent=(isNow?'Left this month ':'Left in '+mName.split(' ')[0]+' ')+(left<0?'−':'')+money(Math.abs(left));
+  const bal=allBalance();
   $('t-bal').textContent=(bal<0?'−':'')+money(Math.abs(bal));
   $('t-in').textContent=money(inc);
   $('t-month').textContent=money(tot);
@@ -318,6 +327,27 @@ function status(m){$('status').textContent=m}
 
 function snap(){}
 
+/* ---------- balance ---------- */
+const BK='my-money-opening';
+let opening=0;try{opening=parseFloat(localStorage.getItem(BK))||0}catch(e){}
+function netAll(){let n=0;for(const e of items.values())n+=isIn(e)?e.amount:-e.amount;return n}
+function allBalance(){return Math.round((opening+netAll())*100)/100}
+function openBal(){const b=allBalance();$('b-amt').value=b?String(b):'';$('e-bamt').textContent='';document.body.classList.add('bopen');setTimeout(()=>$('b-amt').focus(),60)}
+function closeBal(){document.body.classList.remove('bopen');$('set-bal').focus()}
+$('set-bal').addEventListener('click',openBal);
+$('b-cancel').addEventListener('click',closeBal);
+$('bshade').addEventListener('click',closeBal);
+addEventListener('keydown',e=>{if(e.key==='Escape'&&document.body.classList.contains('bopen'))closeBal()});
+$('bsheet').addEventListener('submit',ev=>{
+  ev.preventDefault();
+  const raw=String($('b-amt').value).replace(/[,₹\s]/g,'');
+  const v=raw===''?0:parseFloat(raw);
+  if(!isFinite(v)){$('e-bamt').textContent='Enter a number, like 5000.';return}
+  opening=Math.round((v-netAll())*100)/100;
+  try{localStorage.setItem(BK,String(opening))}catch(e){}
+  closeBal();render();
+});
+
 /* ---------- storage: on this phone only ---------- */
 function valid(x){return x&&typeof x.what==='string'&&typeof x.amount==='number'&&typeof x.date==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(x.date)}
 const K='my-money-v1';
@@ -325,31 +355,9 @@ try{const a=JSON.parse(localStorage.getItem(K)||'[]');for(const x of a)if(valid(
 const save=()=>{try{localStorage.setItem(K,JSON.stringify([...items.values()]))}catch(e){status('Could not save on this phone.')}};
 store={put:async()=>save(),del:async()=>save()};
 try{navigator.storage?.persist?.()}catch(e){}
+try{localStorage.removeItem('my-money-pin')}catch(e){}
 status('Saved on this phone only.');
 render();
-
-/* ---------- PIN lock ---------- */
-const PK='my-money-pin';
-async function hash(t){const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode('my-money:'+t));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')}
-let saved=null;try{saved=localStorage.getItem(PK)}catch(e){}
-let first=null;
-if(!saved)$('lock-msg').textContent='Set a 4 to 6 digit PIN';
-setTimeout(()=>$('pin').focus(),100);
-$('lock').addEventListener('submit',async ev=>{
-  ev.preventDefault();
-  const v=$('pin').value.trim();$('pin-err').textContent='';
-  if(!/^\d{4,6}$/.test(v)){$('pin-err').textContent='Use 4 to 6 digits.';return}
-  if(saved){
-    if(await hash(v)===saved){$('lock').hidden=true;$('pin').value=''}
-    else{$('pin-err').textContent='Wrong PIN. Try again.';$('pin').value=''}
-    return;
-  }
-  if(first===null){first=v;$('pin').value='';$('lock-msg').textContent='Enter the same PIN again';return}
-  if(v!==first){first=null;$('pin').value='';$('lock-msg').textContent='Set a 4 to 6 digit PIN';$('pin-err').textContent='PINs did not match. Start again.';return}
-  saved=await hash(v);try{localStorage.setItem(PK,saved)}catch(e){}
-  $('lock').hidden=true;$('pin').value='';
-});
-document.addEventListener('visibilitychange',()=>{if(document.hidden&&saved){$('lock').hidden=false;$('lock-msg').textContent='Enter your PIN';$('pin-err').textContent=''}});
 
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 }
