@@ -555,7 +555,7 @@ function paintRemind(){
 }
 $('remind-add').addEventListener('click',()=>{const q=$('remind-add').dataset.q;const b=document.querySelector('.qbtn[data-q="'+q+'"]');if(b)b.click()});
 setInterval(()=>{try{paintRemind()}catch(e){}},60000);
-document.addEventListener('visibilitychange',()=>{if(!document.hidden){try{render()}catch(e){}}});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){try{refresh()}catch(e){}}});
 
 /* ---------- calendar ---------- */
 let cal={y:0,m:0,day:null};
@@ -619,7 +619,7 @@ $('bsheet').addEventListener('submit',ev=>{
   const raw=String($('b-amt').value).replace(/[,₹\s]/g,'');
   const v=raw===''?0:parseFloat(raw);
   if(!isFinite(v)){$('e-bamt').textContent='Enter a number, like 5000.';return}
-  opening=Math.round((v-netAll())*100)/100;
+  sync();opening=Math.round((v-netAll())*100)/100;
   try{localStorage.setItem(BK,String(opening))}catch(e){}
   closeBal();render();
 });
@@ -627,9 +627,18 @@ $('bsheet').addEventListener('submit',ev=>{
 /* ---------- storage: on this phone only ---------- */
 function valid(x){return x&&typeof x.what==='string'&&typeof x.amount==='number'&&typeof x.date==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(x.date)}
 const K='my-money-v1';
-try{const a=JSON.parse(localStorage.getItem(K)||'[]');for(const x of a)if(valid(x))items.set(x.id,x)}catch(e){}
+/* The app can be open in two places at once, so read the saved list again before every change
+   and change only the one entry. Otherwise an old window would wipe entries added in the other. */
+function sync(){
+  try{const m=new Map();for(const x of JSON.parse(localStorage.getItem(K)||'[]'))if(valid(x))m.set(x.id,x);items=m}catch(e){}
+  try{opening=parseFloat(localStorage.getItem(BK))||0}catch(e){}
+}
+function refresh(){sync();render();if(document.body.classList.contains('copen'))renderCal()}
+sync();
+addEventListener('storage',e=>{if(e.key===K||e.key===BK||e.key===null)refresh()});
+addEventListener('pageshow',e=>{if(e.persisted)refresh()});
 const save=()=>{try{localStorage.setItem(K,JSON.stringify([...items.values()]))}catch(e){status('Could not save on this phone.')}};
-store={put:async()=>save(),del:async()=>save()};
+store={put:async e=>{sync();items.set(e.id,e);save();render()},del:async id=>{sync();items.delete(id);save();render()}};
 try{navigator.storage?.persist?.()}catch(e){}
 try{localStorage.removeItem('my-money-pin')}catch(e){}
 status('Saved on this phone only.');
