@@ -162,39 +162,16 @@ ul[hidden]{display:none}
 .tabs button[aria-selected=true]{background:var(--teal);color:#fff}
 .appa-bal{margin-top:20px}
 #appa-view .totals{margin-top:12px}
-.tabs{grid-template-columns:repeat(3,minmax(0,1fr))}
-.big{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;margin-top:16px}
-.bigbtn{min-height:176px;border-radius:20px;border:1.5px solid var(--line);background:var(--card);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:16px 8px;font-size:18px;font-weight:600}
-.bigbtn span{width:76px;height:76px;border-radius:50%;display:grid;place-items:center;color:#fff}
-.bigbtn svg{width:38px;height:38px}
-.bigbtn .bo{background:light-dark(#b5651d,#a85c1a)}.bigbtn .bi{background:var(--teal)}
-.fhead{display:flex;align-items:center;gap:12px;margin-bottom:16px}
-#sheet .fhead h3{margin:0}
-body.page main,body.page #fab{visibility:hidden}
-body.page #sheet{top:0;max-width:none;max-height:none;border-radius:0;transition:none;padding-top:max(20px,env(safe-area-inset-top));padding-left:max(16px,calc((100% - 608px)/2));padding-right:max(16px,calc((100% - 608px)/2))}
 </style>
 </head>
 <body>
 <main>
   <header><h1>My money</h1><span id="today-label"></span></header>
   <div class="tabs" role="tablist">
-    <button type="button" role="tab" id="tab-home" aria-selected="true">Home</button>
-    <button type="button" role="tab" id="tab-main" aria-selected="false">My money</button>
+    <button type="button" role="tab" id="tab-main" aria-selected="true">My money</button>
     <button type="button" role="tab" id="tab-appa" aria-selected="false">Appa</button>
   </div>
-  <div id="remind-wrap">
-  <div id="remind" role="status" hidden><span id="remind-msg"></span><button type="button" id="remind-add">Add ₹20</button></div>
-  </div>
-
-  <div id="home-view">
-    <div class="tot main wide appa-bal"><span>Balance</span><b id="h-bal">₹0</b><small id="h-today">Spent today ₹0</small></div>
-    <div class="big">
-      <button type="button" class="bigbtn" id="go-out"><span class="bo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg></span>Money spent</button>
-      <button type="button" class="bigbtn" id="go-in"><span class="bi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M6 13l6 6 6-6"/></svg></span>Money in</button>
-    </div>
-  </div>
-
-  <div id="main-view" hidden>
+  <div id="main-view">
 
   <section class="totals" aria-label="Totals">
     <div class="tot main wide"><div class="balrow"><span>Balance</span><button type="button" id="set-bal">Set balance</button></div><b id="t-bal">₹0</b><small id="t-today">Spent today ₹0</small><small id="t-left">Left this month ₹0</small></div>
@@ -210,6 +187,8 @@ body.page #sheet{top:0;max-width:none;max-height:none;border-radius:0;transition
       <span><i class="dot" style="background:var(--teal)"></i>Online <b id="s-online">₹0</b></span>
     </div>
   </section>
+
+  <div id="remind" role="status" hidden><span id="remind-msg"></span><button type="button" id="remind-add">Add ₹20</button></div>
 
   <section class="quick" aria-label="Quick add">
     <div class="leg top">Quick add for today</div>
@@ -246,7 +225,7 @@ body.page #sheet{top:0;max-width:none;max-height:none;border-radius:0;transition
 
 <div id="shade"></div>
 <form id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title" novalidate>
-  <div class="fhead"><button type="button" class="nav" id="f-back" aria-label="Back" hidden>‹</button><h3 id="sheet-title">Add expense</h3></div>
+  <h3 id="sheet-title">Add expense</h3>
 
   <div class="seg type" id="f-type">
     <button type="button" class="opt" data-v="out" aria-pressed="true">Money spent</button>
@@ -375,7 +354,7 @@ const isOpen=(d,today)=>d in dayOpen?dayOpen[d]:d===today;
 
 /* ---------- render ---------- */
 function render(){
-  try{renderAppa();renderHome()}catch(e){}
+  try{renderAppa()}catch(e){}
   try{paintQuick();paintRemind()}catch(e){}
   const now=new Date(),today=ymd(now);
   $('today-label').textContent=now.toLocaleDateString('en-IN',{weekday:'short',day:'numeric',month:'short'});
@@ -417,11 +396,6 @@ function render(){
 }
 
 /* ---------- form ---------- */
-function renderHome(){
-  const bal=allBalance(),t=ymd(new Date());
-  $('h-bal').textContent=(bal<0?'−':'')+money(Math.abs(bal));
-  $('h-today').textContent='Spent today '+money([...items.values()].filter(e=>!isAppa(e)&&!isIn(e)&&e.date===t).reduce((s,e)=>s+e.amount,0));
-}
 function renderAppa(){
   const L=[...items.values()].filter(isAppa).sort((a,b)=>b.date.localeCompare(a.date)||(b.at||0)-(a.at||0));
   const si=L.filter(isIn).reduce((s,e)=>s+e.amount,0),so=L.filter(e=>!isIn(e)).reduce((s,e)=>s+e.amount,0);
@@ -430,13 +404,10 @@ function renderAppa(){
   if(!L.length){$('a-list').innerHTML='<div class="empty"><p>Nothing with Appa yet.<br>Tap <b>+</b> to add money received or sent.</p></div>';return}
   $('a-list').innerHTML='<ul>'+L.map(e=>'<li><button type="button" data-id="'+esc(e.id)+'"><span class="ic">'+icon('Appa')+'</span><span class="it"><b>'+esc(e.what)+'</b><small>'+esc(parseYmd(e.date).toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'}))+' · '+(isIn(e)?'Received':'Sent')+' · '+esc(e.pay)+'</small></span><span class="amt'+(isIn(e)?' in':'')+'">'+(isIn(e)?'+':'−')+esc(money(e.amount))+'</span></button></li>').join('')+'</ul>';
 }
-let tab='home';   // the app always opens on Home
-function showTab(t){tab=t;
-  for(const v of ['home','main','appa']){$('tab-'+v).setAttribute('aria-selected',v===t);$(v+'-view').hidden=v!==t}
-  $('fab').hidden=t==='home';$('remind-wrap').hidden=t==='appa';render()}
-$('tab-home').addEventListener('click',()=>showTab('home'));
-$('go-out').addEventListener('click',()=>openPage('out'));
-$('go-in').addEventListener('click',()=>openPage('in'));
+let tab='main';try{tab=localStorage.getItem('my-money-tab')==='appa'?'appa':'main'}catch(e){}
+function showTab(t){tab=t;try{localStorage.setItem('my-money-tab',t)}catch(e){}
+  $('tab-main').setAttribute('aria-selected',t==='main');$('tab-appa').setAttribute('aria-selected',t==='appa');
+  $('main-view').hidden=t!=='main';$('appa-view').hidden=t!=='appa';render()}
 $('tab-main').addEventListener('click',()=>showTab('main'));
 $('tab-appa').addEventListener('click',()=>showTab('appa'));
 $('a-list').addEventListener('click',e=>{const b=e.target.closest('button[data-id]');if(b){const it=items.get(b.dataset.id);if(it)openForm(it)}});
@@ -461,9 +432,7 @@ function paintForm(){
   $('other-wrap').hidden=ap||!isOtherCat(form.cat);$('f-other').value=form.other||'';
   $('from-wrap').hidden=ap||!(inc&&form.pay==='Online');$('f-from').value=form.from||'';
   $('del').hidden=!form.id;$('e-what').textContent='';$('e-amt').textContent='';
-  $('f-type').hidden=!!form.page;$('f-back').hidden=!form.page;
   document.body.classList.toggle('open',form.open);
-  document.body.classList.toggle('page',form.open&&!!form.page);
 }
 function openForm(e){
   form=e?{open:true,id:e.id,book:e.book||'',type:isIn(e)?'in':'out',what:(isAppa(e)&&/^(From|To) Appa$/.test(e.what))?'':e.what,amt:String(e.amount),pay:e.pay,cat:e.cat,other:e.catName||'',from:e.from||'',date:e.date}
@@ -472,21 +441,7 @@ function openForm(e){
   paintForm();snap();
   setTimeout(()=>$((e||form.book==='appa')?'f-amt':'f-what').focus(),60);
 }
-/* Home buttons open the form as its own full page; the phone's back button closes it */
-function openPage(type){hideToast();
-  form={open:true,page:true,id:null,book:'',type,what:'',amt:'',pay:'Cash',cat:(type==='in'?INCATS:CATS)[0].n,other:'',from:'',date:ymd(new Date())};
-  history.pushState({page:type},'');
-  paintForm();$('sheet').scrollTop=0;
-  setTimeout(()=>$('f-what').focus(),60);
-}
-function closeForm(){
-  const page=form.page;form.open=false;paintForm();snap();
-  $(page?(form.type==='in'?'go-in':'go-out'):'fab').focus();
-  if(page&&history.state?.page)history.back();
-}
-addEventListener('popstate',()=>{if(form.open&&form.page)closeForm()});
-if(history.state?.page)history.replaceState(null,'');
-$('f-back').addEventListener('click',closeForm);
+function closeForm(){form.open=false;paintForm();snap();$('fab').focus()}
 $('f-type').addEventListener('click',e=>{const b=e.target.closest('.opt');if(b&&b.dataset.v!==form.type){form.type=b.dataset.v;form.cat=form.book==='appa'?'Appa':(form.type==='in'?INCATS:CATS)[0].n;paintForm();snap()}});
 $('fab').addEventListener('click',()=>openForm());
 $('cancel').addEventListener('click',closeForm);
@@ -522,9 +477,7 @@ $('sheet').addEventListener('submit',async ev=>{
   const fr=(form.from||'').trim();if(!ap&&form.type==='in'&&form.pay==='Online'&&fr)e.from=fr;
   items.set(e.id,e);
   const d=parseYmd(e.date);viewMonth={y:d.getFullYear(),m:d.getMonth()};
-  const page=form.page;
   closeForm();render();
-  if(page){lastAdded=e;lastDeleted=null;showToast('Added '+e.what+' '+money(e.amount))}
   try{await store?.put(e)}catch(err){status('Could not save. Check your connection and try again.')}
 });
 $('del').addEventListener('click',async()=>{
