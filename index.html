@@ -18,6 +18,18 @@
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
+#imp-open{width:100%;min-height:48px;margin-top:12px;border-radius:12px;border:1px solid var(--line);background:var(--card);font-weight:600}
+#ishade{position:fixed;inset:0;background:rgb(0 0 0/.4);display:none;z-index:8}
+#isheet{position:fixed;left:0;right:0;bottom:0;margin:0 auto;max-width:640px;max-height:94%;overflow:auto;background:var(--bg);border-radius:20px 20px 0 0;padding:20px max(16px,env(safe-area-inset-right)) max(20px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));z-index:9;display:none}
+body.iopen #ishade,body.iopen #isheet{display:block}
+#isheet h3{font:400 24px/1.1 "Libre Caslon Text",Georgia,serif;margin:0 0 8px}
+#i-text{width:100%;height:150px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:inherit;padding:12px 14px;font:16px/1.4 Inter,sans-serif;resize:vertical}
+#i-list label{display:flex;align-items:center;gap:12px;margin:0;padding:10px 2px;border-bottom:1px solid var(--line);font-weight:400;font-size:16px}
+#i-list input{flex:none;width:22px;height:22px;accent-color:var(--teal)}
+#i-list small{display:block;color:var(--mut);font-size:13px}
+#i-save{flex:1;border:0;background:var(--teal);color:#fff}
+#i-save:disabled{opacity:.5}
+#i-cancel{border:1px solid var(--line);background:none}
 html,body{height:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
 button,input{font:inherit;color:inherit}
@@ -150,7 +162,6 @@ ul[hidden]{display:none}
 .tabs button[aria-selected=true]{background:var(--teal);color:#fff}
 .appa-bal{margin-top:20px}
 #appa-view .totals{margin-top:12px}
-[hidden]{display:none!important}
 .tabs{grid-template-columns:repeat(3,minmax(0,1fr))}
 .big{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;margin-top:16px}
 .bigbtn{min-height:176px;border-radius:20px;border:1.5px solid var(--line);background:var(--card);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:16px 8px;font-size:18px;font-weight:600}
@@ -207,6 +218,8 @@ body.page #sheet{top:0;max-width:none;max-height:none;border-radius:0;transition
       <button type="button" class="qbtn" data-q="Auto (evening)">Auto evening <b>₹20</b><small></small></button>
     </div>
   </section>
+
+  <button type="button" id="imp-open">Import bank entries</button>
 
   <div class="month">
     <button class="nav" id="prev" aria-label="Previous month">‹</button>
@@ -286,6 +299,24 @@ body.page #sheet{top:0;max-width:none;max-height:none;border-radius:0;transition
   <div class="acts">
     <button type="button" id="b-cancel">Cancel</button>
     <button type="submit" id="b-save">Save</button>
+  </div>
+</form>
+
+<div id="ishade"></div>
+<form id="isheet" role="dialog" aria-modal="true" aria-labelledby="i-title" novalidate>
+  <h3 id="i-title">Import bank entries</h3>
+  <div id="i-step1">
+    <p class="hint">Paste the list here, one entry on each line.</p>
+    <textarea id="i-text" aria-label="List of entries" autocomplete="off" spellcheck="false" placeholder="2026-12-23 | out | 310 | Hotel | Food"></textarea>
+  </div>
+  <div id="i-step2" hidden>
+    <p class="hint" id="i-sum"></p>
+    <div id="i-list"></div>
+  </div>
+  <div class="err" id="e-imp"></div>
+  <div class="acts">
+    <button type="button" id="i-cancel">Cancel</button>
+    <button type="submit" id="i-save">Check list</button>
   </div>
 </form>
 
@@ -485,6 +516,7 @@ $('sheet').addEventListener('submit',async ev=>{
   if(!ok)return;
   const old=form.id?items.get(form.id):null;
   const e={id:form.id||newId(),type:form.type,what,amount,pay:form.pay,cat:form.cat,date:form.date||ymd(new Date()),at:old?.at||Date.now()};
+  if(old?.ref)e.ref=old.ref;
   if(ap){e.book='appa';e.cat='Appa'}
   const on=(form.other||'').trim();if(!ap&&isOtherCat(form.cat)&&on)e.catName=on;
   const fr=(form.from||'').trim();if(!ap&&form.type==='in'&&form.pay==='Online'&&fr)e.from=fr;
@@ -624,6 +656,63 @@ $('bsheet').addEventListener('submit',ev=>{
   closeBal();render();
 });
 
+/* ---------- import bank entries ----------
+   One per line: date | in or out | amount | name | category | bank ref (last two optional) */
+let imp=null;
+function parseImport(text){
+  const rows=[],bad=[];
+  text.split('\n').forEach((line,i)=>{
+    if(!line.trim())return;
+    const [date='',type='',amt='',what='',cat='',ref='']=line.split('|').map(x=>x.trim());
+    const amount=Math.round(Number(amt.replace(/[,₹\s]/g,''))*100)/100,t=type.toLowerCase();
+    const okDate=/^\d{4}-\d{2}-\d{2}$/.test(date)&&ymd(parseYmd(date))===date;
+    if(!okDate||(t!=='in'&&t!=='out')||!(amount>0)||!what){bad.push(i+1);return}
+    const c=(t==='in'?INCATS:CATS).find(x=>x.n.toLowerCase()===cat.toLowerCase());
+    const e={type:t,what:what.slice(0,80),amount,pay:'Online',cat:c?c.n:t==='in'?'Other income':'Others',date};
+    if(ref)e.ref=ref;
+    rows.push(e);
+  });
+  return {rows,bad};
+}
+/* Same bank ref = surely added before. Same day, amount and direction = probably typed in by hand.
+   Only online entries count; a matching cash entry is shown as a note, never skipped.
+   Each saved entry can match only one line, so two equal payments on a day both survive. */
+function markDuplicates(rows){
+  const used=new Set(),L=[...items.values()];
+  for(const r of rows){const m=r.ref&&L.find(e=>e.ref===r.ref&&!used.has(e.id));if(m){used.add(m.id);r.dup=m}}
+  for(const r of rows){if(r.dup)continue;const m=L.find(e=>!used.has(e.id)&&!(e.ref&&r.ref)&&e.pay==='Online'&&e.date===r.date&&e.amount===r.amount&&isIn(e)===isIn(r));if(m){used.add(m.id);r.dup=m}}
+  for(const r of rows){if(r.dup)continue;const m=L.find(e=>!used.has(e.id)&&e.pay==='Cash'&&e.date===r.date&&e.amount===r.amount&&isIn(e)===isIn(r));if(m){used.add(m.id);r.cash=m}}
+  const seen=new Set();for(const r of rows){if(r.ref){if(seen.has(r.ref)&&!r.dup)r.dup=r;seen.add(r.ref)}r.on=!r.dup}
+}
+function paintImp(){
+  const on=imp.filter(r=>r.on),n=on.length,t=f=>on.filter(f).reduce((s,r)=>s+r.amount,0);
+  $('i-sum').textContent=n+' of '+imp.length+' will be added: '+money(t(isIn))+' in, '+money(t(r=>!isIn(r)))+' spent. Entries already in the app are unticked.';
+  $('i-save').textContent='Add '+n+(n===1?' entry':' entries');$('i-save').disabled=!n;
+}
+function openImp(){imp=null;$('i-text').value='';$('e-imp').textContent='';$('i-step1').hidden=false;$('i-step2').hidden=true;$('i-save').textContent='Check list';$('i-save').disabled=false;document.body.classList.add('iopen');setTimeout(()=>$('i-text').focus(),60)}
+function closeImp(){document.body.classList.remove('iopen');$('imp-open').focus()}
+$('imp-open').addEventListener('click',openImp);
+$('i-cancel').addEventListener('click',closeImp);
+$('ishade').addEventListener('click',closeImp);
+addEventListener('keydown',e=>{if(e.key==='Escape'&&document.body.classList.contains('iopen'))closeImp()});
+$('i-list').addEventListener('change',e=>{imp[e.target.dataset.i].on=e.target.checked;paintImp()});
+$('isheet').addEventListener('submit',ev=>{
+  ev.preventDefault();
+  if(!imp){
+    const {rows,bad}=parseImport($('i-text').value);
+    if(bad.length){$('e-imp').textContent='Cannot read line '+bad.join(', ')+'. Nothing was added.';return}
+    if(!rows.length){$('e-imp').textContent='Paste the list first.';return}
+    sync();markDuplicates(rows);imp=rows;$('e-imp').textContent='';
+    $('i-list').innerHTML=rows.map((r,i)=>'<label><input type="checkbox" data-i="'+i+'"'+(r.on?' checked':'')+'><span class="it"><b>'+esc(r.what)+'</b><small>'+esc(parseYmd(r.date).toLocaleDateString('en-IN',{day:'numeric',month:'short'}))+(r.dup?' · Already added'+(r.dup!==r?': '+esc(r.dup.what):''):r.cash?' · Same amount in cash: '+esc(r.cash.what):'')+'</small></span><span class="amt'+(isIn(r)?' in':'')+'">'+(isIn(r)?'+':'')+esc(money(r.amount))+'</span></label>').join('');
+    $('i-step1').hidden=true;$('i-step2').hidden=false;paintImp();$('isheet').scrollTop=0;return;
+  }
+  const now=Date.now(),add=imp.filter(r=>r.on).map((r,i)=>{const {dup,cash,on,...e}=r;return {id:newId(),...e,at:now-i}});
+  if(!add.length)return;
+  store.putAll(add);closeImp();showTab('main');
+  hideToast();lastAdded=lastDeleted=null;
+  openBal();   // the bank's own balance is the best check after an import
+});
+
 /* ---------- storage: on this phone only ---------- */
 function valid(x){return x&&typeof x.what==='string'&&typeof x.amount==='number'&&typeof x.date==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(x.date)}
 const K='my-money-v1';
@@ -638,7 +727,8 @@ sync();
 addEventListener('storage',e=>{if(e.key===K||e.key===BK||e.key===null)refresh()});
 addEventListener('pageshow',e=>{if(e.persisted)refresh()});
 const save=()=>{try{localStorage.setItem(K,JSON.stringify([...items.values()]))}catch(e){status('Could not save on this phone.')}};
-store={put:async e=>{sync();items.set(e.id,e);save();render()},del:async id=>{sync();items.delete(id);save();render()}};
+store={put:async e=>{sync();items.set(e.id,e);save();render()},putAll(L){sync();for(const e of L)items.set(e.id,e);save();render()},
+  del:async id=>{sync();items.delete(id);save();render()}};
 try{navigator.storage?.persist?.()}catch(e){}
 try{localStorage.removeItem('my-money-pin')}catch(e){}
 status('Saved on this phone only.');
