@@ -17,6 +17,7 @@
 --card:light-dark(#ffffff,#122434);--cash:light-dark(#b5651d,#e0a160);--danger:light-dark(#b3261e,#ff8a80)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
 html,body{height:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
 button,input{font:inherit;color:inherit}
@@ -144,11 +145,21 @@ button.day{width:100%;border:0;border-bottom:1px solid var(--line);background:no
 .day[aria-expanded=false] .chev{transform:rotate(-90deg)}
 ul[hidden]{display:none}
 @media (prefers-reduced-motion:reduce){.chev{transition:none}}
+.tabs{display:grid;grid-template-columns:1fr 1fr;gap:4px;margin-top:16px;padding:4px;background:var(--card);border:1px solid var(--line);border-radius:14px}
+.tabs button{min-height:44px;border:0;border-radius:10px;background:none;font-weight:600;color:var(--mut)}
+.tabs button[aria-selected=true]{background:var(--teal);color:#fff}
+.appa-bal{margin-top:20px}
+#appa-view .totals{margin-top:12px}
 </style>
 </head>
 <body>
 <main>
   <header><h1>My money</h1><span id="today-label"></span></header>
+  <div class="tabs" role="tablist">
+    <button type="button" role="tab" id="tab-main" aria-selected="true">My money</button>
+    <button type="button" role="tab" id="tab-appa" aria-selected="false">Appa</button>
+  </div>
+  <div id="main-view">
 
   <section class="totals" aria-label="Totals">
     <div class="tot main wide"><div class="balrow"><span>Balance</span><button type="button" id="set-bal">Set balance</button></div><b id="t-bal">₹0</b><small id="t-today">Spent today ₹0</small><small id="t-left">Left this month ₹0</small></div>
@@ -182,6 +193,17 @@ ul[hidden]{display:none}
   </div>
 
   <div id="list"></div>
+  </div>
+
+  <div id="appa-view" hidden>
+    <div class="tot main wide appa-bal"><span>Balance (same for both tabs)</span><b id="a-bal">₹0</b></div>
+    <div class="totals">
+      <div class="tot"><span>Received from Appa</span><b id="a-in" class="inc">₹0</b></div>
+      <div class="tot"><span>Sent to Appa</span><b id="a-out">₹0</b></div>
+    </div>
+    <p class="hint" style="margin-top:12px">All time. These count in your balance, but stay out of the My money tab.</p>
+    <div id="a-list"></div>
+  </div>
   <p id="status">Loading…</p>
 </main>
 
@@ -215,7 +237,7 @@ ul[hidden]{display:none}
     <input type="text" id="f-from" placeholder="e.g. Sudharsan or name@upi" autocomplete="off" maxlength="60">
   </div>
 
-  <span class="lab">Category</span>
+  <span class="lab" id="cat-lab">Category</span>
   <div class="chips" id="f-cat"></div>
   <div id="other-wrap" hidden>
     <label for="f-other">What kind of category?</label>
@@ -275,7 +297,8 @@ const INCATS=[
  {n:'Gift',p:'M4 10h16v10H4zM3 7h18v3H3zM12 7v13M12 7c-2-4-6-3-5 0M12 7c2-4 6-3 5 0'},
  {n:'Other income',p:'M12 4v12M7 11l5 5 5-5M5 20h14'}
 ];
-const ALLCATS=[...CATS,...INCATS];
+const ALLCATS=[...CATS,...INCATS,{n:'Appa',p:'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0'}];
+const isAppa=e=>e.book==='appa';
 const isIn=e=>e.type==='in';
 const catLabel=e=>e.catName||e.cat;
 const isOtherCat=c=>c==='Others'||c==='Other income';
@@ -299,10 +322,11 @@ const isOpen=(d,today)=>d in dayOpen?dayOpen[d]:d===today;
 
 /* ---------- render ---------- */
 function render(){
+  try{renderAppa()}catch(e){}
   try{paintQuick();paintRemind()}catch(e){}
   const now=new Date(),today=ymd(now);
   $('today-label').textContent=now.toLocaleDateString('en-IN',{weekday:'short',day:'numeric',month:'short'});
-  const all=[...items.values()];
+  const all=[...items.values()].filter(e=>!isAppa(e));
   const key=viewMonth.y+'-'+pad(viewMonth.m+1);
   const inMonth=all.filter(e=>e.date.startsWith(key)).sort((a,b)=>b.date.localeCompare(a.date)||(b.at||0)-(a.at||0));
   const sum=a=>a.reduce((s,e)=>s+e.amount,0);
@@ -340,34 +364,53 @@ function render(){
 }
 
 /* ---------- form ---------- */
+function renderAppa(){
+  const L=[...items.values()].filter(isAppa).sort((a,b)=>b.date.localeCompare(a.date)||(b.at||0)-(a.at||0));
+  const si=L.filter(isIn).reduce((s,e)=>s+e.amount,0),so=L.filter(e=>!isIn(e)).reduce((s,e)=>s+e.amount,0);
+  const bal=allBalance();
+  $('a-bal').textContent=(bal<0?'−':'')+money(Math.abs(bal));$('a-in').textContent=money(si);$('a-out').textContent=money(so);
+  if(!L.length){$('a-list').innerHTML='<div class="empty"><p>Nothing with Appa yet.<br>Tap <b>+</b> to add money received or sent.</p></div>';return}
+  $('a-list').innerHTML='<ul>'+L.map(e=>'<li><button type="button" data-id="'+esc(e.id)+'"><span class="ic">'+icon('Appa')+'</span><span class="it"><b>'+esc(e.what)+'</b><small>'+esc(parseYmd(e.date).toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'}))+' · '+(isIn(e)?'Received':'Sent')+' · '+esc(e.pay)+'</small></span><span class="amt'+(isIn(e)?' in':'')+'">'+(isIn(e)?'+':'−')+esc(money(e.amount))+'</span></button></li>').join('')+'</ul>';
+}
+let tab='main';try{tab=localStorage.getItem('my-money-tab')==='appa'?'appa':'main'}catch(e){}
+function showTab(t){tab=t;try{localStorage.setItem('my-money-tab',t)}catch(e){}
+  $('tab-main').setAttribute('aria-selected',t==='main');$('tab-appa').setAttribute('aria-selected',t==='appa');
+  $('main-view').hidden=t!=='main';$('appa-view').hidden=t!=='appa';render()}
+$('tab-main').addEventListener('click',()=>showTab('main'));
+$('tab-appa').addEventListener('click',()=>showTab('appa'));
+$('a-list').addEventListener('click',e=>{const b=e.target.closest('button[data-id]');if(b){const it=items.get(b.dataset.id);if(it)openForm(it)}});
 function paintCats(){
   const list=form.type==='in'?INCATS:CATS;
   $('f-cat').innerHTML=list.map(c=>'<button type="button" class="opt" data-v="'+c.n+'" aria-pressed="'+(c.n===form.cat)+'">'+c.n+'</button>').join('');
 }
 function paintForm(){
-  const inc=form.type==='in';
-  $('sheet-title').textContent=(form.id?'Edit ':'Add ')+(inc?'money in':'expense');
-  $('l-what').textContent=inc?'Where did the money come from?':'What did you spend on?';
-  $('f-what').placeholder=inc?'Salary, gift from mom, sold old phone…':'Lunch, petrol, groceries…';
+  const inc=form.type==='in',ap=form.book==='appa';
+  $('f-type').children[0].textContent=ap?'Sent to Appa':'Money spent';
+  $('f-type').children[1].textContent=ap?'Received from Appa':'Money in';
+  $('sheet-title').textContent=(form.id?'Edit ':'Add ')+(ap?'Appa money':inc?'money in':'expense');
+  $('l-what').textContent=ap?'Note (optional)':inc?'Where did the money come from?':'What did you spend on?';
+  $('f-what').placeholder=ap?'e.g. Pocket money, fees':inc?'Salary, gift from mom, sold old phone…':'Lunch, petrol, groceries…';
+  $('cat-lab').hidden=ap;$('f-cat').hidden=ap;
   $('l-pay').textContent=inc?'Received by':'Paid by';
   $('f-pay').children[1].textContent=inc?'Online (UPI)':'Online (UPI / card)';
   $('f-what').value=form.what;$('f-amt').value=form.amt;$('f-date').value=form.date;
   for(const b of $('f-type').children)b.setAttribute('aria-pressed',b.dataset.v===form.type);
   for(const b of $('f-pay').children)b.setAttribute('aria-pressed',b.dataset.v===form.pay);
   paintCats();
-  $('other-wrap').hidden=!isOtherCat(form.cat);$('f-other').value=form.other||'';
-  $('from-wrap').hidden=!(inc&&form.pay==='Online');$('f-from').value=form.from||'';
+  $('other-wrap').hidden=ap||!isOtherCat(form.cat);$('f-other').value=form.other||'';
+  $('from-wrap').hidden=ap||!(inc&&form.pay==='Online');$('f-from').value=form.from||'';
   $('del').hidden=!form.id;$('e-what').textContent='';$('e-amt').textContent='';
   document.body.classList.toggle('open',form.open);
 }
 function openForm(e){
-  form=e?{open:true,id:e.id,type:isIn(e)?'in':'out',what:e.what,amt:String(e.amount),pay:e.pay,cat:e.cat,other:e.catName||'',from:e.from||'',date:e.date}
-        :{open:true,id:null,type:'out',what:'',amt:'',pay:'Cash',cat:'Food',other:'',from:'',date:ymd(new Date())};
+  form=e?{open:true,id:e.id,book:e.book||'',type:isIn(e)?'in':'out',what:(isAppa(e)&&/^(From|To) Appa$/.test(e.what))?'':e.what,amt:String(e.amount),pay:e.pay,cat:e.cat,other:e.catName||'',from:e.from||'',date:e.date}
+        :tab==='appa'?{open:true,id:null,book:'appa',type:'in',what:'',amt:'',pay:'Online',cat:'Appa',other:'',from:'',date:ymd(new Date())}
+        :{open:true,id:null,book:'',type:'out',what:'',amt:'',pay:'Cash',cat:'Food',other:'',from:'',date:ymd(new Date())};
   paintForm();snap();
-  setTimeout(()=>$(e?'f-amt':'f-what').focus(),60);
+  setTimeout(()=>$((e||form.book==='appa')?'f-amt':'f-what').focus(),60);
 }
 function closeForm(){form.open=false;paintForm();snap();$('fab').focus()}
-$('f-type').addEventListener('click',e=>{const b=e.target.closest('.opt');if(b&&b.dataset.v!==form.type){form.type=b.dataset.v;form.cat=(form.type==='in'?INCATS:CATS)[0].n;paintForm();snap()}});
+$('f-type').addEventListener('click',e=>{const b=e.target.closest('.opt');if(b&&b.dataset.v!==form.type){form.type=b.dataset.v;form.cat=form.book==='appa'?'Appa':(form.type==='in'?INCATS:CATS)[0].n;paintForm();snap()}});
 $('fab').addEventListener('click',()=>openForm());
 $('cancel').addEventListener('click',closeForm);
 $('shade').addEventListener('click',closeForm);
@@ -387,7 +430,8 @@ $('next').addEventListener('click',()=>{viewMonth.m++;if(viewMonth.m>11){viewMon
 
 $('sheet').addEventListener('submit',async ev=>{
   ev.preventDefault();
-  const what=form.what.trim();
+  const ap=form.book==='appa';
+  const what=form.what.trim()||(ap?(form.type==='in'?'From Appa':'To Appa'):'');
   const amount=Math.round(parseFloat(String(form.amt).replace(/[,₹\s]/g,''))*100)/100;
   let ok=true;
   if(!what){$('e-what').textContent=form.type==='in'?'Write where the money came from.':'Write what you spent on.';ok=false}else $('e-what').textContent='';
@@ -395,8 +439,9 @@ $('sheet').addEventListener('submit',async ev=>{
   if(!ok)return;
   const old=form.id?items.get(form.id):null;
   const e={id:form.id||newId(),type:form.type,what,amount,pay:form.pay,cat:form.cat,date:form.date||ymd(new Date()),at:old?.at||Date.now()};
-  const on=(form.other||'').trim();if(isOtherCat(form.cat)&&on)e.catName=on;
-  const fr=(form.from||'').trim();if(form.type==='in'&&form.pay==='Online'&&fr)e.from=fr;
+  if(ap){e.book='appa';e.cat='Appa'}
+  const on=(form.other||'').trim();if(!ap&&isOtherCat(form.cat)&&on)e.catName=on;
+  const fr=(form.from||'').trim();if(!ap&&form.type==='in'&&form.pay==='Online'&&fr)e.from=fr;
   items.set(e.id,e);
   const d=parseYmd(e.date);viewMonth={y:d.getFullYear(),m:d.getMonth()};
   closeForm();render();
@@ -471,7 +516,7 @@ function renderCal(){
   const today=ymd(new Date());
   $('c-title').textContent=new Date(cal.y,cal.m,1).toLocaleDateString('en-IN',{month:'long',year:'numeric'});
   const first=new Date(cal.y,cal.m,1).getDay(),n=new Date(cal.y,cal.m+1,0).getDate();
-  const by={};for(const e of items.values()){(by[e.date]=by[e.date]||[]).push(e)}
+  const by={};for(const e of items.values()){if(isAppa(e))continue;(by[e.date]=by[e.date]||[]).push(e)}
   let h='';for(let i=0;i<first;i++)h+='<button type="button" class="cd" disabled tabindex="-1"></button>';
   for(let d=1;d<=n;d++){
     const k=cal.y+'-'+pad(cal.m+1)+'-'+pad(d),L=by[k]||[];
@@ -540,7 +585,7 @@ store={put:async()=>save(),del:async()=>save()};
 try{navigator.storage?.persist?.()}catch(e){}
 try{localStorage.removeItem('my-money-pin')}catch(e){}
 status('Saved on this phone only.');
-render();
+showTab(tab);
 
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 }
